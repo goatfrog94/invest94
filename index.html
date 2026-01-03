@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>전설의 투자왕: 모바일 에디션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700;900&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; touch-action: manipulation; }
+        .up-text { color: #ff3b30; }
+        .down-text { color: #007aff; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .animate-slide-up { animation: slide-up 0.3s ease-out; }
+        .glass-panel { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .news-flash { animation: flash 1s; }
+        @keyframes flash { 0% { background-color: #fef08a; } 50% { background-color: #fca5a5; } 100% { background-color: #fef08a; } }
+        /* 플레이 버튼 강조 애니메이션 */
+        .highlight-btn {
+            box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.7);
+            animation: pulse-ring 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 h-screen flex flex-col select-none overflow-hidden text-slate-800 relative">
+
+    <!-- 시작 화면 -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-900 p-6 text-center">
+        <div class="mb-6 animate-bounce text-6xl">📈</div>
+        <h1 class="text-3xl font-black text-white mb-4">전설의 투자왕</h1>
+        
+        <div class="bg-white/10 p-6 rounded-xl backdrop-blur-sm border border-white/20 text-left mb-8 max-w-xs w-full">
+            <h3 class="text-yellow-400 font-bold mb-2 text-sm"><i class="fas fa-info-circle mr-2"></i>게임 설명</h3>
+            <ul class="text-indigo-100 text-xs space-y-2 list-disc list-inside">
+                <li>10년(120개월) 동안 투자를 통해 자산을 불리세요.</li>
+                <li>4개의 종목과 뉴스에 주목하세요.</li>
+                <li>경쟁자 2명보다 높은 수익을 내야 합니다.</li>
+                <li>주가는 <strong>우상향</strong>하지만 파도처럼 출렁입니다.</li>
+                <li>매매 후 <strong>우측 상단 재생(▶)</strong> 버튼을 꼭 눌러주세요!</li>
+            </ul>
+        </div>
+        
+        <button onclick="game.startGame()" class="w-full max-w-xs bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 rounded-xl shadow-lg transition transform active:scale-95 text-lg">
+            게임 시작하기
+        </button>
+    </div>
+
+    <!-- 1. 상단 헤더 -->
+    <header class="bg-slate-900 text-white p-2 shadow-md z-20 flex-none">
+        <div class="flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-indigo-500 rounded flex items-center justify-center text-sm shadow-inner">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm font-bold leading-tight">전설의 투자왕</h1>
+                    <p class="text-[10px] text-indigo-300">10년의 승부</p>
+                </div>
+            </div>
+            
+            <!-- 컨트롤 패널 -->
+            <div class="flex items-center bg-slate-800 rounded-full px-3 py-1 border border-slate-700 gap-3 transition-all duration-300" id="control-panel">
+                <div class="text-right">
+                    <div class="text-[10px] text-gray-400">DATE</div>
+                    <div class="font-mono font-bold text-yellow-400 text-sm leading-none" id="date-display">24.01</div>
+                </div>
+                <div class="h-6 w-px bg-slate-600"></div>
+                <!-- 재생 버튼 -->
+                <button id="play-btn" onclick="game.togglePlay()" class="w-8 h-8 rounded-full bg-indigo-600 active:bg-indigo-500 flex items-center justify-center transition shadow text-white relative">
+                    <i class="fas fa-play ml-0.5 text-xs" id="play-icon"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. 뉴스 영역 (정지형, 강조) -->
+    <div id="news-container" class="bg-yellow-100 border-b border-yellow-300 py-3 px-3 flex items-center flex-none min-h-[3.5rem] shadow-sm">
+        <div class="bg-red-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-2 shrink-0 animate-pulse border border-red-700 shadow-sm">
+            NEWS
+        </div>
+        <div id="news-display" class="text-xs font-bold text-slate-800 leading-tight break-keep">
+            시장이 개장했습니다. 성공적인 투자를 기원합니다!
+        </div>
+    </div>
+
+    <!-- 3. 메인 컨텐츠 영역 -->
+    <main class="flex-grow flex flex-col p-2 gap-2 overflow-hidden relative">
+        
+        <!-- 상단: 자산 & 경쟁자 요약 (높이 조정됨) -->
+        <section class="grid grid-cols-2 gap-2 flex-none h-40">
+            <!-- 내 자산 -->
+            <div class="bg-white rounded-lg shadow-sm p-3 border border-slate-200 flex flex-col justify-center relative overflow-hidden">
+                <div class="absolute -right-2 -top-2 text-slate-100 text-6xl opacity-20"><i class="fas fa-wallet"></i></div>
+                <span class="text-[10px] text-slate-500 font-bold z-10">내 총 자산</span>
+                <div id="total-asset-display" class="text-lg font-black text-slate-800 z-10 tracking-tighter leading-tight break-all">1억 0000만</div>
+                <div class="flex justify-between items-end mt-2 z-10">
+                    <div class="text-[10px] text-slate-500">수익률</div>
+                    <div id="return-rate-display" class="text-sm font-bold text-slate-800">0.0%</div>
+                </div>
+                <div class="mt-1 text-[10px] text-slate-400 text-right">보유현금: <span id="cash-mini-display">1억</span></div>
+            </div>
+
+            <!-- 랭킹 (높이 확대) -->
+            <div class="bg-white rounded-lg shadow-sm p-2 border border-slate-200 overflow-y-auto no-scrollbar relative flex flex-col">
+                <div class="text-[10px] font-bold text-slate-500 mb-1 border-b border-slate-100 pb-1 flex justify-between flex-none">
+                    <span>실시간 랭킹</span>
+                    <span class="text-[9px] text-indigo-400"><i class="fas fa-hand-pointer mr-1"></i>터치하여 확인</span>
+                </div>
+                <ul id="rival-list" class="space-y-1.5 flex-grow">
+                    <!-- JS Rendered -->
+                </ul>
+            </div>
+        </section>
+
+        <!-- 중단: 차트 -->
+        <section class="bg-white rounded-lg shadow-sm border border-slate-200 p-2 flex-none h-48 flex flex-col relative">
+             <div class="flex justify-between items-center mb-1 px-1">
+                <span class="text-[10px] font-bold text-slate-600"><i class="fas fa-chart-line mr-1"></i>수익률 (%)</span>
+                <div class="flex gap-2 text-[9px]">
+                     <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-yellow-500 mr-1"></span>달중</span>
+                     <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-red-500 mr-1"></span>재형</span>
+                     <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-orange-500 mr-1"></span>미형</span>
+                     <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-blue-500 mr-1"></span>현종</span>
+                </div>
+            </div>
+            <div class="relative w-full flex-grow">
+                <canvas id="main-chart"></canvas>
+            </div>
+        </section>
+
+        <!-- 하단: 종목 리스트 -->
+        <section class="bg-white rounded-lg shadow-sm border border-slate-200 flex-grow flex flex-col overflow-hidden">
+            <div class="px-3 py-2 border-b border-slate-100 bg-slate-50 flex justify-between items-center flex-none">
+                <h3 class="font-bold text-xs text-slate-700">K-OTC 종목 거래소</h3>
+                <span class="text-[10px] text-slate-400">터치하여 매매</span>
+            </div>
+            <div id="market-list" class="flex-grow overflow-y-auto divide-y divide-slate-100 p-0">
+                <!-- JS Rendered Items -->
+            </div>
+        </section>
+
+        <!-- 만든이 표시 (우측 하단) -->
+        <div class="absolute bottom-1 right-2 text-[9px] text-slate-400 font-light pointer-events-none bg-slate-100/80 px-1 rounded">
+            만든이: 권영태
+        </div>
+    </main>
+
+    <!-- 매수/매도 모달 -->
+    <div id="trade-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end justify-center sm:items-center backdrop-blur-sm">
+        <div class="bg-white w-full sm:w-80 sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden animate-slide-up sm:animate-fade-in-up flex flex-col max-h-[90vh]">
+            
+            <!-- 탭 (매수/매도) -->
+            <div class="flex border-b border-slate-200">
+                <button onclick="game.setTradeMode('buy')" id="tab-buy" class="flex-1 py-3 text-sm font-bold bg-white text-indigo-600 border-b-2 border-indigo-600 transition-colors">매수 (구매)</button>
+                <button onclick="game.setTradeMode('sell')" id="tab-sell" class="flex-1 py-3 text-sm font-bold bg-slate-50 text-slate-400 border-b-2 border-transparent transition-colors">매도 (판매)</button>
+            </div>
+
+            <div class="p-4 overflow-y-auto">
+                <div class="flex justify-between items-center mb-4">
+                    <div>
+                        <h3 id="modal-stock-name" class="text-base font-bold text-slate-800">종목명</h3>
+                        <div id="modal-stock-desc" class="text-[10px] text-slate-400">설명</div>
+                    </div>
+                    <button onclick="game.closeModal()" class="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-200"><i class="fas fa-times"></i></button>
+                </div>
+
+                <div class="flex justify-between items-baseline mb-4 bg-slate-50 p-2 rounded">
+                     <span class="text-xs text-slate-500">현재가</span>
+                     <span id="modal-stock-price" class="text-xl font-black text-slate-800">0원</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs mb-4">
+                     <div class="bg-indigo-50 p-2 rounded border border-indigo-100">
+                         <div class="text-slate-500 mb-1">내 현금</div>
+                         <div id="modal-cash" class="font-bold text-slate-800">0원</div>
+                     </div>
+                     <div class="bg-orange-50 p-2 rounded border border-orange-100">
+                         <div class="text-slate-500 mb-1">보유 수량</div>
+                         <div id="modal-holdings" class="font-bold text-slate-800">0주</div>
+                     </div>
+                </div>
+                
+                <div class="mb-2 flex justify-between items-end">
+                    <span class="text-xs font-bold text-slate-700" id="percent-label">주문 가능 수량의:</span>
+                    <span class="text-[10px] text-slate-400" id="max-qty-info">최대 0주</span>
+                </div>
+
+                <!-- 비율 버튼 -->
+                <div class="grid grid-cols-4 gap-2 mb-4">
+                    <button onclick="game.setTradePercent(10)" class="py-2 bg-slate-100 rounded text-[10px] font-bold active:bg-slate-200 border border-slate-200">10%</button>
+                    <button onclick="game.setTradePercent(25)" class="py-2 bg-slate-100 rounded text-[10px] font-bold active:bg-slate-200 border border-slate-200">25%</button>
+                    <button onclick="game.setTradePercent(50)" class="py-2 bg-slate-100 rounded text-[10px] font-bold active:bg-slate-200 border border-slate-200">50%</button>
+                    <button onclick="game.setTradePercent(100)" class="py-2 bg-slate-100 rounded text-[10px] font-bold active:bg-slate-200 text-indigo-600 border border-indigo-200">최대</button>
+                </div>
+
+                <div class="relative mb-4">
+                    <input type="number" id="trade-input" class="w-full bg-white border border-slate-300 rounded-lg py-3 px-4 text-right font-bold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="0">
+                    <span class="absolute left-4 top-4 text-xs text-slate-400">주문 수량(주)</span>
+                </div>
+
+                <button id="modal-action-btn" onclick="game.executeTrade()" class="w-full bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-lg transition active:scale-95">
+                    주문 실행
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 경쟁자 정보 모달 -->
+    <div id="rival-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-6 backdrop-blur-sm">
+        <div class="glass-panel rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden p-5 border border-white/20 animate-slide-up">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h3 id="rival-modal-name" class="text-lg font-black text-slate-800">경쟁자 이름</h3>
+                    <p id="rival-modal-desc" class="text-xs text-slate-500">특징</p>
+                </div>
+                <button onclick="document.getElementById('rival-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div class="bg-slate-50 p-3 rounded-lg mb-4 text-center">
+                <div class="text-xs text-slate-500">추정 총 자산</div>
+                <div id="rival-modal-asset" class="text-xl font-bold text-indigo-700">0원</div>
+            </div>
+
+            <h4 class="text-xs font-bold text-slate-600 mb-2 border-b pb-1">예상 포트폴리오</h4>
+            <div id="rival-portfolio-list" class="space-y-2 text-sm max-h-40 overflow-y-auto">
+                <!-- JS Filled -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="result-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center p-6 backdrop-blur-md">
+        <div class="glass-panel rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden text-center p-6 border border-white/20">
+            <div class="mb-2 text-5xl animate-bounce" id="end-emoji">🏆</div>
+            <h2 class="text-xl font-black text-slate-800 mb-1">10년 투자 종료!</h2>
+            <div id="final-rank-text" class="text-lg font-bold text-indigo-600 mb-6">최종 순위: ?위</div>
+            
+            <div class="bg-slate-50 rounded-xl p-4 mb-6 text-left space-y-2 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-gray-500">최종 자산</span>
+                    <span id="end-asset" class="font-bold">0원</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-500">총 수익률</span>
+                    <span id="end-profit" class="font-bold">0%</span>
+                </div>
+            </div>
+
+            <div class="bg-yellow-50 p-3 rounded-lg mb-6 relative">
+                <i class="fas fa-quote-left text-yellow-300 absolute -top-2 -left-2 text-2xl"></i>
+                <p id="end-comment" class="text-sm text-gray-700 font-medium break-keep relative z-10">"..."</p>
+                <i class="fas fa-quote-right text-yellow-300 absolute -bottom-2 -right-2 text-2xl"></i>
+            </div>
+            
+            <button onclick="location.reload()" class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl active:bg-slate-800 transition shadow-lg hover:bg-slate-800">
+                다시 도전하기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // === Data & Config ===
+        const CONFIG = {
+            startYear: 2024,
+            endYear: 2034,
+            initialCash: 100000000, 
+            tickRate: 800, // 게임 속도
+            fastTickRate: 200 
+        };
+
+        const STOCKS = [
+            { id: 0, name: "달중맥주", price: 21000, startPrice: 21000, vol: 0.05, momentum: 0, desc: "CEO 김달중의 수제맥주", color: "#eab308" },
+            { id: 1, name: "재형테크", price: 154000, startPrice: 154000, vol: 0.15, momentum: 0, desc: "CEO 배재형의 AI 기업", color: "#ef4444" },
+            { id: 2, name: "미형건설", price: 32500, startPrice: 32500, vol: 0.08, momentum: 0, desc: "CEO 추미형의 건설사", color: "#f97316" },
+            { id: 3, name: "현종증권", price: 58000, startPrice: 58000, vol: 0.12, momentum: 0, desc: "CEO 유현종의 금융사", color: "#3b82f6" }
+        ];
+
+        let RIVALS = [
+            { id: 0, name: "나 (Player)", asset: CONFIG.initialCash, type: 'player', change: 0 },
+            { id: 1, name: "최정보", asset: CONFIG.initialCash, type: 'insider', change: 0, desc: "정보통, 재형테크 선호", fav: 1 }, 
+            { id: 2, name: "권오성", asset: CONFIG.initialCash, type: 'random', change: 0, desc: "감각파, 분산투자 선호", fav: -1 }
+        ];
+
+        const NEWS_DB = [
+            { msg: "시장 전반에 훈풍! 글로벌 경제 회복 신호.", effect: [0.03, 0.02, 0.03, 0.02] },
+            { msg: "금리 인상 우려로 투자 심리 위축.", effect: [-0.04, -0.02, -0.05, -0.03] },
+            
+            // 달중맥주 (CEO 김달중)
+            { msg: "CEO 김달중 '오이맛 맥주' 출시, SNS에서 논란.", target: 0, change: -0.10 },
+            { msg: "달중맥주, 경쟁사 회식에서 자사 맥주 몰래 팔다 적발.", target: 0, change: 0.05 },
+            { msg: "CEO 김달중, '맥주는 물보다 건강하다' 논문 발표. 학계 발칵.", target: 0, change: 0.15 },
+
+            // 재형테크 (CEO 배재형)
+            { msg: "CEO 배재형, AI에게 '주가 예측' 시켰더니 '투자하지 마세요' 답변.", target: 1, change: -0.20 },
+            { msg: "재형테크, 일론 머스크에게 '맞짱' 신청. 화제성으로 주가 급등!", target: 1, change: 0.30 },
+            { msg: "CEO 배재형, 회사 서버실 고양이에게 간식 주다 전원 차단.", target: 1, change: -0.10 },
+
+            // 미형건설 (CEO 추미형)
+            { msg: "CEO 추미형 '과자로 만든 집' 건설 계획 발표. 동화 같은 발상에 투자자 혼란.", target: 2, change: 0.10 },
+            { msg: "미형건설, 아파트를 거꾸로 지어 '예술이다' 주장. 입주민 반발.", target: 2, change: -0.15 },
+            { msg: "CEO 추미형, 모델하우스 문을 깜빡하고 안 만듦.", target: 2, change: -0.05 },
+
+            // 현종증권 (CEO 유현종)
+            { msg: "CEO 유현종, 회사 자금으로 로또 대량 구매 사실 발각.", target: 3, change: -0.25 },
+            { msg: "현종증권 '동전 던지기로 종목 추천' 앱 출시. 의외로 적중률 높아 대박.", target: 3, change: 0.20 },
+            { msg: "CEO 유현종, 사내 스타크래프트 대회 우승 상금으로 배당금 지급.", target: 3, change: 0.15 }
+        ];
+
+        const ENDING_COMMENTS = {
+            rank1: [ "전설의 탄생! 워렌 버핏이 형님이라 부르겠소.", "압도적 1위! 이제 이 돈으로 세상을 사세요." ],
+            rank2: [ "아까운 2등! 1등이 너무 운이 좋았네요.", "훌륭합니다. 하지만 역사는 1등만 기억하죠." ],
+            rank3: [ "꼴찌라니... 수업료 비싸게 냈습니다.", "한강 물 온도가... 따뜻한 온천 여행 가세요." ]
+        };
+
+        const Game = {
+            timer: null,
+            isPlaying: false,
+            currentMonth: 0,
+            totalMonths: 120,
+            cash: CONFIG.initialCash,
+            portfolio: STOCKS.map(s => ({ ...s, holdings: 0, history: [0] })),
+            mainChart: null,
+            tradeMode: 'buy', // 'buy' or 'sell'
+            tradeTargetId: null,
+
+            init() {
+                this.renderStaticUI();
+                this.initChart();
+                this.updateDateDisplay();
+                this.updateAssets();
+                // 초기에는 경쟁자 UI만 그리고, 게임 시작 시 업데이트
+                this.renderRivals(); 
+            },
+
+            startGame() {
+                document.getElementById('start-screen').style.display = 'none';
+                this.togglePlay();
+            },
+
+            togglePlay() {
+                if (this.isPlaying) this.pauseGame();
+                else this.startGameLoop();
+            },
+
+            startGameLoop() {
+                if(this.isPlaying) return;
+                this.isPlaying = true;
+                this.updatePlayBtn();
+                this.timer = setInterval(() => this.tick(), CONFIG.tickRate);
+            },
+
+            pauseGame() {
+                this.isPlaying = false;
+                this.updatePlayBtn();
+                clearInterval(this.timer);
+            },
+
+            tick() {
+                this.currentMonth++;
+                this.updatePrices();
+                this.simulateRivals();
+                this.updateDateDisplay();
+                this.updateAssets();
+                this.updateMainChart();
+                this.renderRivals();
+
+                if (this.currentMonth >= this.totalMonths) {
+                    this.pauseGame();
+                    this.endGame();
+                }
+            },
+
+            updatePrices() {
+                let newsEffect = Array(STOCKS.length).fill(0);
+                let newsText = null;
+
+                if (Math.random() < 0.15) { 
+                    const news = NEWS_DB[Math.floor(Math.random() * NEWS_DB.length)];
+                    if (news.effect) newsEffect = news.effect;
+                    else if (news.target !== undefined) newsEffect[news.target] = news.change;
+                    newsText = news.msg;
+                }
+
+                this.portfolio.forEach((stock, idx) => {
+                    // 차트 이론 반영: 모멘텀 + 랜덤 워크 + 인플레이션(우상향 bias)
+                    // 우상향 바이어스를 0.005로 설정 (연간 약 6% 상승 기대)
+                    // 모멘텀 계수를 0.2로 설정하여 이전 추세를 일부 반영
+                    const randomComp = (Math.random() - 0.5) * 2 * stock.vol;
+                    const change = (stock.momentum * 0.2) + randomComp + newsEffect[idx] + 0.005;
+                    
+                    stock.momentum = change; // 현재 변동폭을 다음 모멘텀으로 저장
+                    stock.price = Math.floor(stock.price * (1 + change));
+                    if (stock.price < 100) stock.price = 100;
+
+                    const profitRate = ((stock.price - stock.startPrice) / stock.startPrice) * 100;
+                    stock.history.push(profitRate);
+                    if (stock.history.length > 50) stock.history.shift(); 
+
+                    const elPrice = document.getElementById(`price-${stock.id}`);
+                    const elChange = document.getElementById(`change-${stock.id}`);
+                    if (elPrice) {
+                        elPrice.innerText = stock.price.toLocaleString();
+                        const changePct = (change * 100).toFixed(1);
+                        elChange.innerHTML = `<span class="${change >= 0 ? 'up-text' : 'down-text'} text-[10px] font-bold">${change >= 0 ? '▲' : '▼'} ${Math.abs(changePct)}%</span>`;
+                    }
+                });
+
+                if (newsText) this.showNews(newsText);
+            },
+
+            simulateRivals() {
+                RIVALS.forEach(rival => {
+                    if (rival.type === 'player') {
+                        rival.asset = this.getValuation();
+                        return;
+                    }
+                    // 경쟁자도 약간의 우상향 + 랜덤
+                    let rate = (Math.random() - 0.4) * 0.1; // 약간의 상승 편향
+                    if (rival.type === 'insider') rate += 0.01; 
+                    rival.change = rate;
+                    rival.asset = Math.floor(rival.asset * (1 + rate));
+                });
+            },
+
+            // === UI ===
+            initChart() {
+                const ctx = document.getElementById('main-chart').getContext('2d');
+                const datasets = this.portfolio.map(stock => ({
+                    label: stock.name,
+                    data: stock.history,
+                    borderColor: stock.color,
+                    borderWidth: 2,
+                    tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    fill: false
+                }));
+
+                this.mainChart = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels: Array(this.portfolio[0].history.length).fill(''), datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: { legend: { display: false }, tooltip: { enabled: true } },
+                        scales: { x: { display: false }, y: { display: true, ticks: { callback: v => v + '%', font: {size: 9} } } },
+                        animation: false
+                    }
+                });
+            },
+
+            updateMainChart() {
+                if (!this.mainChart) return;
+                this.mainChart.data.labels = Array(this.portfolio[0].history.length).fill('');
+                this.portfolio.forEach((stock, i) => { this.mainChart.data.datasets[i].data = stock.history; });
+                this.mainChart.update();
+            },
+
+            renderStaticUI() {
+                const list = document.getElementById('market-list');
+                list.innerHTML = '';
+                this.portfolio.forEach(stock => {
+                    const div = document.createElement('div');
+                    div.className = "px-3 py-3 active:bg-slate-50 transition-colors flex items-center justify-between border-b border-slate-50 last:border-none";
+                    div.innerHTML = `
+                        <div class="flex items-center gap-3 flex-grow" onclick="game.openTradeModal(${stock.id})">
+                            <div class="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold shadow-sm" style="color: ${stock.color}">
+                                ${stock.name[0]}
+                            </div>
+                            <div>
+                                <div class="font-bold text-slate-800 text-sm">${stock.name}</div>
+                                <div class="text-[10px] text-slate-400">${stock.desc}</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="text-right w-20">
+                                <div id="price-${stock.id}" class="font-mono font-bold text-slate-800 text-sm">${stock.price.toLocaleString()}</div>
+                                <div id="change-${stock.id}" class="text-[10px]">-</div>
+                            </div>
+                            <button onclick="game.openTradeModal(${stock.id})" class="bg-indigo-50 text-indigo-600 active:bg-indigo-100 px-3 py-1.5 rounded text-xs font-bold border border-indigo-100">
+                                매매
+                            </button>
+                        </div>
+                    `;
+                    list.appendChild(div);
+                });
+            },
+
+            renderRivals() {
+                const list = document.getElementById('rival-list');
+                const sorted = [...RIVALS].sort((a, b) => b.asset - a.asset);
+                let html = '';
+                sorted.forEach((p, i) => {
+                    const isMe = p.type === 'player';
+                    const diff = p.asset - CONFIG.initialCash;
+                    const pct = (diff / CONFIG.initialCash * 100).toFixed(0);
+                    const rankColor = i === 0 ? 'text-yellow-500' : 'text-slate-400';
+                    const action = !isMe ? `onclick="game.openRivalModal('${p.name}')"` : '';
+                    const cursor = !isMe ? 'cursor-pointer hover:bg-slate-50 active:bg-slate-100' : '';
+                    
+                    html += `
+                        <li class="flex items-center justify-between p-1.5 rounded ${isMe ? 'bg-indigo-50 border border-indigo-100' : ''} ${cursor}" ${action}>
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 text-center font-bold ${rankColor} text-xs">${i+1}</span>
+                                <div class="flex flex-col">
+                                    <span class="text-xs font-medium ${isMe ? 'text-indigo-700 font-bold' : 'text-slate-600'}">${p.name}</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-bold text-slate-700">${this.formatMoney(p.asset)}</span>
+                                <span class="text-[9px] ${diff >=0 ? 'up-text' : 'down-text'} w-8 text-right">${diff>=0?'+':''}${pct}%</span>
+                            </div>
+                        </li>
+                    `;
+                });
+                list.innerHTML = html;
+            },
+
+            updateDateDisplay() {
+                const year = (CONFIG.startYear + Math.floor(this.currentMonth / 12)).toString().slice(2);
+                const month = (this.currentMonth % 12) + 1;
+                document.getElementById('date-display').innerText = `${year}.${month.toString().padStart(2, '0')}`;
+            },
+
+            updateAssets() {
+                const val = this.getValuation();
+                const diff = val - CONFIG.initialCash;
+                const rate = (diff / CONFIG.initialCash * 100).toFixed(1);
+                
+                document.getElementById('total-asset-display').innerText = this.formatMoneySimple(val);
+                document.getElementById('cash-mini-display').innerText = this.formatMoney(this.cash);
+                const elRate = document.getElementById('return-rate-display');
+                elRate.innerText = `${rate > 0 ? '+' : ''}${rate}%`;
+                elRate.className = `text-sm font-bold ${rate > 0 ? 'up-text' : (rate < 0 ? 'down-text' : 'text-slate-800')}`;
+            },
+
+            getValuation() {
+                let stockVal = 0;
+                this.portfolio.forEach(s => stockVal += s.holdings * s.price);
+                return this.cash + stockVal;
+            },
+
+            updatePlayBtn() {
+                const icon = document.getElementById('play-icon');
+                const btn = document.getElementById('play-btn');
+                
+                if (this.isPlaying) {
+                    icon.className = "fas fa-pause";
+                    btn.classList.remove("highlight-btn"); // 재생 중이면 강조 제거
+                } else {
+                    icon.className = "fas fa-play ml-0.5";
+                }
+            },
+
+            showNews(msg) {
+                const el = document.getElementById('news-display');
+                const container = document.getElementById('news-container');
+                el.innerText = msg;
+                container.classList.remove('news-flash');
+                void container.offsetWidth; 
+                container.classList.add('news-flash');
+            },
+
+            formatMoney(n) {
+                if (n >= 100000000) return `${(n/100000000).toFixed(1)}억`;
+                if (n >= 10000) return `${Math.floor(n/10000)}만`;
+                return `${n}`;
+            },
+            
+            formatMoneySimple(n) {
+                if (n >= 100000000) {
+                    const eok = Math.floor(n / 100000000);
+                    const man = Math.floor((n % 100000000) / 10000);
+                    return `${eok}억 ${man > 0 ? man + '만' : ''}`;
+                }
+                return n.toLocaleString();
+            },
+
+            openRivalModal(name) {
+                const rival = RIVALS.find(r => r.name === name);
+                if(!rival) return;
+
+                document.getElementById('rival-modal').classList.remove('hidden');
+                document.getElementById('rival-modal-name').innerText = rival.name;
+                document.getElementById('rival-modal-desc').innerText = rival.desc;
+                document.getElementById('rival-modal-asset').innerText = this.formatMoneySimple(rival.asset);
+                
+                const list = document.getElementById('rival-portfolio-list');
+                list.innerHTML = '';
+
+                const cash = Math.floor(rival.asset * 0.2);
+                let stockAsset = rival.asset - cash;
+                
+                let html = `<div class="flex justify-between text-slate-500"><span>현금</span> <span>${this.formatMoney(cash)}</span></div>`;
+                
+                this.portfolio.forEach((stock, i) => {
+                    let weight = 0.25; 
+                    if (rival.fav === i) weight = 0.5; 
+                    else if (rival.fav !== undefined && rival.fav !== -1) weight = 0.16; 
+                    
+                    const amount = Math.floor(stockAsset * weight);
+                    const qty = Math.floor(amount / stock.price);
+                    html += `
+                        <div class="flex justify-between items-center border-b border-slate-100 py-1 last:border-0">
+                            <span class="font-bold text-slate-700" style="color:${stock.color}">${stock.name}</span>
+                            <div class="text-right">
+                                <div class="text-xs font-bold">${qty}주</div>
+                                <div class="text-[10px] text-slate-400">${this.formatMoney(qty * stock.price)}</div>
+                            </div>
+                        </div>
+                    `;
+                });
+                list.innerHTML = html;
+            },
+
+            // === Trade ===
+            openTradeModal(id) {
+                this.pauseGame(); // 거래창 열면 무조건 일시정지
+                const stock = this.portfolio.find(s => s.id === id);
+                this.tradeTargetId = id;
+                this.tradeMode = 'buy'; 
+                
+                const modal = document.getElementById('trade-modal');
+                modal.classList.remove('hidden');
+                
+                document.getElementById('modal-stock-name').innerText = stock.name;
+                document.getElementById('modal-stock-desc').innerText = stock.desc;
+                document.getElementById('modal-stock-price').innerText = stock.price.toLocaleString() + '원';
+                document.getElementById('modal-cash').innerText = this.formatMoney(this.cash);
+                document.getElementById('modal-holdings').innerText = stock.holdings + '주';
+                document.getElementById('trade-input').value = '';
+
+                this.updateTradeUI();
+            },
+
+            setTradeMode(mode) {
+                this.tradeMode = mode;
+                this.updateTradeUI();
+                document.getElementById('trade-input').value = '';
+            },
+
+            updateTradeUI() {
+                const stock = this.portfolio.find(s => s.id === this.tradeTargetId);
+                const buyTab = document.getElementById('tab-buy');
+                const sellTab = document.getElementById('tab-sell');
+                const btn = document.getElementById('modal-action-btn');
+                const info = document.getElementById('max-qty-info');
+
+                if (this.tradeMode === 'buy') {
+                    buyTab.className = "flex-1 py-3 text-sm font-bold bg-white text-indigo-600 border-b-2 border-indigo-600 transition-colors";
+                    sellTab.className = "flex-1 py-3 text-sm font-bold bg-slate-50 text-slate-400 border-b-2 border-transparent transition-colors hover:bg-slate-100";
+                    btn.innerText = "매수하기";
+                    btn.className = "w-full bg-red-500 text-white font-bold py-3.5 rounded-xl shadow-lg transition active:scale-95";
+                    
+                    const maxBuy = Math.floor(this.cash / stock.price);
+                    info.innerText = `최대 ${maxBuy}주`;
+                } else {
+                    buyTab.className = "flex-1 py-3 text-sm font-bold bg-slate-50 text-slate-400 border-b-2 border-transparent transition-colors hover:bg-slate-100";
+                    sellTab.className = "flex-1 py-3 text-sm font-bold bg-white text-blue-600 border-b-2 border-blue-600 transition-colors";
+                    btn.innerText = "매도하기";
+                    btn.className = "w-full bg-blue-500 text-white font-bold py-3.5 rounded-xl shadow-lg transition active:scale-95";
+                    
+                    info.innerText = `최대 ${stock.holdings}주`;
+                }
+            },
+
+            setTradePercent(pct) {
+                const stock = this.portfolio.find(s => s.id === this.tradeTargetId);
+                let maxQty = 0;
+                
+                if (this.tradeMode === 'buy') {
+                    maxQty = Math.floor(this.cash / stock.price);
+                } else {
+                    maxQty = stock.holdings;
+                }
+                
+                const amount = Math.floor(maxQty * (pct / 100));
+                document.getElementById('trade-input').value = amount;
+            },
+
+            closeModal() {
+                document.getElementById('trade-modal').classList.add('hidden');
+                
+                // 모달 닫을 때 게임이 멈춰있다면 플레이 버튼 강조
+                if (!this.isPlaying) {
+                    document.getElementById('play-btn').classList.add('highlight-btn');
+                }
+            },
+
+            executeTrade() {
+                const input = document.getElementById('trade-input');
+                const amount = parseInt(input.value);
+                const stock = this.portfolio.find(s => s.id === this.tradeTargetId);
+
+                if (!amount || amount <= 0) {
+                    alert("수량을 입력하세요.");
+                    return;
+                }
+
+                if (this.tradeMode === 'buy') {
+                    const cost = amount * stock.price;
+                    if (cost > this.cash) {
+                        alert("현금이 부족합니다.");
+                        return;
+                    }
+                    this.cash -= cost;
+                    stock.holdings += amount;
+                } else {
+                    if (amount > stock.holdings) {
+                        alert("보유 수량이 부족합니다.");
+                        return;
+                    }
+                    const revenue = amount * stock.price;
+                    this.cash += revenue;
+                    stock.holdings -= amount;
+                }
+
+                this.updateAssets();
+                this.closeModal();
+            },
+
+            getRandomComment(array) {
+                return array[Math.floor(Math.random() * array.length)];
+            },
+
+            endGame() {
+                const modal = document.getElementById('result-modal');
+                const val = this.getValuation();
+                const profitRate = ((val - CONFIG.initialCash) / CONFIG.initialCash * 100);
+                
+                const sorted = [...RIVALS].sort((a, b) => b.asset - a.asset);
+                const myRank = sorted.findIndex(p => p.type === 'player') + 1;
+
+                modal.classList.remove('hidden');
+                document.getElementById('final-rank-text').innerText = `최종 순위: ${myRank}위`;
+                document.getElementById('end-asset').innerText = this.formatMoneySimple(val);
+                document.getElementById('end-profit').innerText = `${profitRate.toFixed(1)}%`;
+                
+                let comment = "";
+                let emoji = "🤔";
+
+                if (myRank === 1) {
+                    emoji = "👑";
+                    comment = this.getRandomComment(ENDING_COMMENTS.rank1);
+                } else if (myRank === 2) {
+                    emoji = "🥈";
+                    comment = this.getRandomComment(ENDING_COMMENTS.rank2);
+                } else {
+                    emoji = "📉";
+                    comment = this.getRandomComment(ENDING_COMMENTS.rank3);
+                }
+                
+                document.getElementById('end-emoji').innerText = emoji;
+                document.getElementById('end-comment').innerText = comment;
+            }
+        };
+
+        const game = Game;
+        window.onload = () => game.init();
+
+    </script>
+</body>
+</html>
